@@ -1,0 +1,34 @@
+name: Build LoopPlayer IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: macos-13
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          mkdir -p build/Payload/LoopPlayer.app
+          xcrun clang -target arm64-apple-ios15.0 -isysroot "$SDK" -fobjc-arc -O2 \
+            -framework UIKit -framework AVFoundation -framework PhotosUI -framework UniformTypeIdentifiers -framework Foundation \
+            main.m -o build/Payload/LoopPlayer.app/LoopPlayer
+          cp Info.plist icons/*.png build/Payload/LoopPlayer.app/
+          printf 'APPL????' > build/Payload/LoopPlayer.app/PkgInfo
+          plutil -convert binary1 build/Payload/LoopPlayer.app/Info.plist
+          curl -fsSL -o /tmp/ldid https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_x86_64
+          chmod +x /tmp/ldid
+          printf '' > /tmp/empty.entitlements
+          /tmp/ldid -S/tmp/empty.entitlements build/Payload/LoopPlayer.app/LoopPlayer
+          find build/Payload -type d -exec chmod 755 {} +
+          find build/Payload -type f -exec chmod 644 {} +
+          chmod 755 build/Payload/LoopPlayer.app/LoopPlayer
+          cd build && zip -r -y ../LoopPlayer-iOS.ipa Payload
+          unzip -l ../LoopPlayer-iOS.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LoopPlayer-ipa
+          path: LoopPlayer-iOS.ipa
